@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newconvert | Arbitrage Scanner</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1120;color:#e5e7eb;font-family:Arial,sans-serif;padding:18px}
+header{font-size:25px;font-weight:bold;margin-bottom:6px}
+.sub{color:#94a3b8;margin-bottom:22px}
+.panel{background:#151f32;border:1px solid #26344c;border-radius:13px;padding:16px;margin-bottom:15px}
+label{display:block;color:#aab7ca;font-size:13px;margin:12px 0 6px}
+input{width:100%;padding:13px;background:#0b1425;border:1px solid #34445d;color:white;border-radius:8px;font-size:16px}
+button{width:100%;padding:14px;background:#16a36a;border:0;border-radius:8px;color:white;font-size:16px;font-weight:bold;margin-top:15px}
+button:disabled{opacity:.5}
+.stat{font-size:13px;color:#94a3b8}
+.result{border:1px solid #31435c;border-radius:10px;padding:14px;margin-top:12px}
+.profit{color:#35d69a;font-size:23px;font-weight:bold;margin:8px 0}
+.muted{color:#94a3b8;font-size:13px;line-height:1.6}
+#error{color:#fca5a5;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>Newconvert</header>
+<div class="sub">Binance Convert + Spot Opportunity Scanner</div>
+
+<div class="panel">
+  <label>Capital (USDT)</label>
+  <input id="capital" type="number" value="100" min="10" max="1000">
+
+  <label>Minimum net profit (USDT)</label>
+  <input id="minimum" type="number" value="0.50" min="0" step="0.05">
+
+  <button id="scan" onclick="scan()">Scan Opportunities</button>
+  <p class="muted" id="status">Ready to scan.</p>
+</div>
+
+<div class="panel">
+  <div class="stat">PROFITABLE OPPORTUNITIES</div>
+  <h2 id="count">0</h2>
+  <div id="results"></div>
+  <p id="error"></p>
+</div>
+
+<div class="muted">
+  Scanner only. No automatic orders. Estimates are not guaranteed profits.
+  Convert quotes expire quickly. Verify every trade manually.
+</div>
+
+<script>
+async function scan(){
+  const button=document.getElementById("scan");
+  const status=document.getElementById("status");
+  const results=document.getElementById("results");
+  const error=document.getElementById("error");
+
+  button.disabled=true;
+  status.textContent="Scanning Binance markets and requesting Convert quotes...";
+  results.innerHTML="";
+  error.textContent="";
+
+  try{
+    const capital=Number(document.getElementById("capital").value);
+    const minimum=Number(document.getElementById("minimum").value);
+
+    if(!Number.isFinite(capital)||capital<10||capital>1000)
+      throw new Error("Capital must be between 10 and 1000 USDT.");
+
+    const response=await fetch(
+      `/api/scan?capital=${encodeURIComponent(capital)}&minProfit=${encodeURIComponent(minimum)}`
+    );
+
+    const data=await response.json();
+
+    if(!response.ok) throw new Error(data.error||"Scanner failed.");
+
+    document.getElementById("count").textContent=data.opportunities.length;
+
+    if(!data.opportunities.length){
+      results.innerHTML="<p class='muted'>No opportunities above your minimum profit threshold. This is not an error.</p>";
+    }
+
+    data.opportunities.forEach(item=>{
+      const card=document.createElement("div");
+      card.className="result";
+
+      const route=document.createElement("strong");
+      route.textContent=item.route;
+
+      const profit=document.createElement("div");
+      profit.className="profit";
+      profit.textContent="+$"+item.profit.toFixed(4);
+
+      const details=document.createElement("div");
+      details.className="muted";
+      details.textContent=
+        "Capital: $"+item.capital.toFixed(2)+
+        " | Final: $"+item.result.toFixed(4)+
+        " | Return: "+item.profitPercent.toFixed(3)+"%";
+
+      card.append(route,profit,details);
+      results.appendChild(card);
+    });
+
+    error.textContent=data.errors.length
+      ? "Some quote requests failed:\n"+data.errors.join("\n")
+      : "";
+
+    status.textContent="Last scan: "+new Date(data.timestamp).toLocaleTimeString();
+  }catch(e){
+    status.textContent="Scan failed.";
+    error.textContent=e.message;
+  }finally{
+    button.disabled=false;
+  }
+}
+</script>
+</body>
+</html>
